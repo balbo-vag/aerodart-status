@@ -1,0 +1,76 @@
+name: Status
+
+# Prüft alle paar Minuten und veröffentlicht die Seite, wenn sich an ihr etwas ändert.
+on:
+  schedule:
+    - cron: "3-59/5 * * * *"
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+  actions: write
+
+jobs:
+  pruefen:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    concurrency:
+      group: pruefen
+    steps:
+      - uses: actions/checkout@v7
+      - name: Bisherige Daten holen
+        # Fehlt der Zweig, ist es der erste Lauf. Klappt nur das Holen nicht, lieber abbrechen als den Verlauf verlieren.
+        run: |
+          mkdir -p /tmp/daten
+          code=0; git ls-remote --exit-code origin refs/heads/daten > /dev/null || code=$?
+          if [ "$code" = "0" ]; then
+            git fetch -q --depth 1 origin daten
+            git show FETCH_HEAD:daten.json > /tmp/daten/daten.json
+          elif [ "$code" != "2" ]; then
+            exit 1
+          fi
+      - name: Prüfen
+        run: node pruefung/pruefen.mjs /tmp/daten
+      - name: Speichern
+        # Ein eigener Zweig mit immer nur einem Stand, so wächst das Repo nicht
+        run: |
+          cd /tmp/daten
+          git init -q -b daten
+          git config user.name "AeroDart Status"
+          git config user.email "status@users.noreply.github.com"
+          git add daten.json
+          git commit -q -m "Stand $(date -u +%FT%H:%MZ)"
+          git push -q --force "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" daten
+      - name: Zeitplan wach halten
+        # GitHub schaltet Zeitpläne nach 60 Tagen ohne Änderung ab. Einmal am Tag neu einschalten verhindert das.
+        if: github.event_name == 'schedule'
+        continue-on-error: true
+        run: |
+          if [ "$(date -u +%H)" = "04" ] && [ "$(date -u +%M)" -lt 20 ]; then
+            curl -fsS -X PUT -H "Authorization: Bearer ${{ github.token }}" "https://api.github.com/repos/${{ github.repository }}/actions/workflows/status.yml/enable"
+          fi
+
+  seite:
+    if: github.event_name != 'schedule'
+    needs: pruefen
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    concurrency:
+      group: seite
+    environment:
+      name: github-pages
+      url: ${{ steps.los.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Sagen, wo die Daten liegen
+        run: echo 'window.QUELLE = "https://raw.githubusercontent.com/${{ github.repository }}/daten/daten.json";' > seite/quelle.js
+      - uses: actions/configure-pages@v6
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: seite
+      - id: los
+        uses: actions/deploy-pages@v5
