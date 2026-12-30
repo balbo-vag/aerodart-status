@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="de">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>AeroDart Status</title>
+    <meta name="description" content="Läuft AeroDart? Der aktuelle Stand von App, Anmeldung und Datenbank, dazu Störungen und Wartungen bei Vercel, Supabase, GitHub, Upstash und Strato." />
+    <meta name="theme-color" content="#0a1526" />
+    <meta property="og:title" content="AeroDart Status" />
+    <meta property="og:description" content="Läuft alles? Hier steht es, auch wenn die App gerade nicht erreichbar ist." />
+    <link rel="icon" href="icon.png" />
+    <link rel="preload" href="archivo.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="stil.css" />
+    <script src="quelle.js" defer></script>
+    <script src="status.js" type="module"></script>
+  </head>
+  <body>
+    <header class="kopf wrap">
+      <a href="https://aerodart.de" aria-label="AeroDart Startseite"><img src="logo.webp" alt="AeroDart" width="900" height="118" /></a>
+      <a class="knopf" href="https://play.aerodart.de">Zur App</a>
+    </header>
+
+    <main class="wrap">
+      <section class="lage" aria-live="polite">
+        <div class="lage-text">
+          <h1 id="titel">Status wird geladen</h1>
+          <p id="satz"></p>
+          <p class="stand"><span id="stand"></span><button id="neu" type="button">Jetzt prüfen</button></p>
+        </div>
+        <svg id="scheibe" viewBox="-232 -232 464 464" role="group" aria-label="Alle zehn Dienste auf einen Blick"></svg>
+      </section>
+
+      <div id="hinweise"></div>
+
+      <section aria-labelledby="h-eigen">
+        <h2 id="h-eigen">AeroDart</h2>
+        <ul id="eigen" class="liste"></ul>
+      </section>
+
+      <section aria-labelledby="h-anbieter">
+        <h2 id="h-anbieter">Anbieter dahinter</h2>
+        <p class="dazu">Was die Anbieter selbst melden. Es zählt nur, was AeroDart auch benutzt.</p>
+        <ul id="anbieter" class="liste"></ul>
+      </section>
+
+      <section id="geplant" aria-labelledby="h-geplant" hidden>
+        <h2 id="h-geplant">Geplante Wartungen</h2>
+        <ul id="wartungen" class="meldungen"></ul>
+      </section>
+
+      <section aria-labelledby="h-verlauf">
+        <h2 id="h-verlauf">Was war los?</h2>
+        <div class="filter" id="filter" role="group" aria-label="Verlauf filtern"></div>
+        <div id="verlauf"></div>
+      </section>
+    </main>
+
+    <footer class="fuss">
+      <div class="wrap">
+        <p>Diese Seite läuft bei GitHub, getrennt von der App. Fällt die App aus, ist sie trotzdem erreichbar.</p>
+        <nav aria-label="Rechtliches">
+          <a href="https://aerodart.de/impressum">Impressum</a>
+          <a href="https://aerodart.de/datenschutz">Datenschutz</a>
+        </nav>
+      </div>
+    </footer>
+    <noscript><p class="wrap">Für den aktuellen Stand muss JavaScript an sein.</p></noscript>
+  </body>
+</html>
