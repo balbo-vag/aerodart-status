@@ -7,14 +7,12 @@
 /* ------------------------------------------------------------------ */
 
 import { readFile, writeFile, mkdir } from "node:fs/promises";
-import { Resolver, resolve4, resolveNs } from "node:dns/promises";
 import { pathToFileURL } from "node:url";
 import { ANBIETER, vorfall, zusammen } from "./anbieter.mjs";
 
 const TAGE = 90;
 const LANGSAM_MS = 5000;
 const DOMAIN = "aerodart.de";
-export const DIENSTE = ["seite", "app", "admin", "login", "daten", "strato"];
 
 const pause = (ms) => new Promise((r) => setTimeout(r, ms));
 const holen = (url, ms = 12_000) => fetch(url, { redirect: "follow", signal: AbortSignal.timeout(ms), headers: { "User-Agent": "AeroDart-Status (+https://status.aerodart.de)", "Cache-Control": "no-cache" } });
@@ -33,8 +31,6 @@ export async function seite(url, muss) {
     if (text.includes("data-wartung")) return { zustand: "wartung", ms, grund: "Wartungsseite ist an" };
     return ms > LANGSAM_MS ? { zustand: "warn", ms, grund: "Antwortet langsam" } : { zustand: "ok", ms };
   } catch (e) {
-    // Die Admin-Adresse gibt es vielleicht noch nicht
-    if (e?.cause?.code === "ENOTFOUND" && url.includes("control.")) return { zustand: "unbekannt", ms: Date.now() - start, grund: "Adresse ist nicht eingerichtet" };
     return { zustand: "down", ms: Date.now() - start, grund: e?.name === "TimeoutError" ? "Keine Antwort" : "Nicht erreichbar" };
   }
 }
@@ -49,31 +45,6 @@ export async function innen(url) {
     return { daten: one(d.db), login: one(d.auth) };
   } catch {
     return null;
-  }
-}
-
-/** Fragt die Nameserver der Domain direkt, ohne Zwischenspeicher */
-export async function dns() {
-  const start = Date.now();
-  try {
-    const names = await resolveNs(DOMAIN);
-    const oks = await Promise.all(
-      names.slice(0, 4).map(async (n) => {
-        try {
-          const r = new Resolver({ timeout: 4000, tries: 2 });
-          r.setServers(await resolve4(n));
-          return (await r.resolve4(DOMAIN)).length > 0;
-        } catch {
-          return false;
-        }
-      }),
-    );
-    const ms = Date.now() - start;
-    const good = oks.filter(Boolean).length;
-    if (good === oks.length) return { zustand: "ok", ms };
-    return good ? { zustand: "warn", ms, grund: "Ein Nameserver antwortet nicht" } : { zustand: "down", ms, grund: "Nameserver antworten nicht" };
-  } catch {
-    return { zustand: "unbekannt", ms: Date.now() - start, grund: "Prüfung nicht möglich" };
   }
 }
 
@@ -136,7 +107,9 @@ export function einrechnen(alt, dienste, anb, now = Date.now()) {
       if (RANG[x.zustand] > RANG[offen.zustand]) Object.assign(offen, { zustand: x.zustand, grund: x.grund });
     } else d.ausfaelle.push({ id: `${k}-${now}`, dienst: k, zustand: x.zustand, grund: x.grund, von: am, bis: null });
   }
-  d.ausfaelle = d.ausfaelle.filter((a) => !a.bis || Date.parse(a.bis) > now - TAGE * 86_400_000).slice(-300);
+  // Was nicht mehr geprüft wird, verschwindet auch aus dem Verlauf
+  for (const k of Object.keys(d.tage)) if (!(k in alle)) delete d.tage[k];
+  d.ausfaelle = d.ausfaelle.filter((a) => a.dienst in dienste).filter((a) => !a.bis || Date.parse(a.bis) > now - TAGE * 86_400_000).slice(-300);
   // Meldungen der Anbieter: neue und geänderte ersetzen die alten
   for (const [k, a] of Object.entries(anb)) {
     d.anbieter[k] = { ...a.jetzt, am: a.jetzt.zustand === "unbekannt" ? alt?.anbieter?.[k]?.am || null : am };
@@ -151,16 +124,14 @@ async function main(dir) {
   // Keine Datei: erster Lauf. Eine kaputte Datei bricht hier ab, statt den Verlauf zu überschreiben.
   const roh = await readFile(`${dir}/daten.json`, "utf8").catch(() => "");
   const alt = roh ? JSON.parse(roh) : null;
-  const [web, app, admin, strato, ...anb] = await Promise.all([
+  const [web, app, ...anb] = await Promise.all([
     sicher(() => seite(`https://${DOMAIN}/`, /AeroDart/)),
     sicher(() => seite(`https://play.${DOMAIN}/login`, /AeroDart/i)),
-    sicher(() => seite(`https://control.${DOMAIN}/admin`, /AeroDart/i)),
-    sicher(dns),
     ...Object.keys(ANBIETER).map((k) => anbieter(k)),
   ]);
   const drin = (await innen(`https://play.${DOMAIN}/api/status`)) || (await pause(5000), await innen(`https://play.${DOMAIN}/api/status`));
   const fehlt = { zustand: "unbekannt", grund: "Über die App gerade nicht prüfbar" };
-  const dienste = { seite: web, app, admin, login: drin?.login || fehlt, daten: drin?.daten || fehlt, strato };
+  const dienste = { seite: web, app, login: drin?.login || fehlt, daten: drin?.daten || fehlt };
   const neu = einrechnen(alt, dienste, Object.fromEntries(Object.keys(ANBIETER).map((k, i) => [k, anb[i]])));
   await mkdir(dir, { recursive: true });
   await writeFile(`${dir}/daten.json`, JSON.stringify(neu));

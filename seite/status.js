@@ -16,14 +16,12 @@ const DIENSTE = [
   { id: "login", name: "Anmeldung", was: "Konten und Einloggen" },
   { id: "daten", name: "Datenbank", was: "Spiele, Statistik, Freunde" },
   { id: "seite", name: "Webseite", was: "aerodart.de" },
-  { id: "admin", name: "Admin-Portal", was: "control.aerodart.de" },
 ];
 const ANBIETER = [
   { id: "vercel", name: "Vercel", was: "Hier laufen App und Webseite", link: "https://www.vercel-status.com" },
   { id: "supabase", name: "Supabase", was: "Datenbank, Anmeldung, Live-Verbindung", link: "https://status.supabase.com" },
   { id: "github", name: "GitHub", was: "AeroFLY-Downloads und diese Seite", link: "https://www.githubstatus.com" },
   { id: "upstash", name: "Upstash", was: "Schutz vor zu vielen Aufrufen", link: "https://status.upstash.com" },
-  { id: "strato", name: "Strato", was: "Domain und ihre Nameserver, selbst geprüft" },
 ];
 const ALLE = [...DIENSTE, ...ANBIETER];
 const NAME = Object.fromEntries(ALLE.map((x) => [x.id, x.name]));
@@ -111,20 +109,24 @@ function kopf(z) {
   return ["Alles läuft", "Spielen, einloggen, Statistik: alles da. Auch die Anbieter dahinter melden nichts."];
 }
 
-/* ---------- Scheibe: je Dienst zwei Segmente ---------- */
+/* ---------- Scheibe: 20 Segmente, je eigener Dienst drei, je Anbieter zwei ---------- */
 const at = (r, deg) => `${(r * Math.sin((deg * Math.PI) / 180)).toFixed(2)} ${(-r * Math.cos((deg * Math.PI) / 180)).toFixed(2)}`;
 const feld = (r0, r1, a, b) => `M${at(r0, a)}L${at(r1, a)}A${r1} ${r1} 0 0 1 ${at(r1, b)}L${at(r0, b)}A${r0} ${r0} 0 0 0 ${at(r0, a)}Z`;
 function scheibe(z) {
   const svg = $("scheibe");
   const mitte = ALLE.reduce((a, d) => (RANG[z[d.id].zustand] > RANG[a] ? z[d.id].zustand : a), "unbekannt");
   const name = el("svg:text", { y: 214, "font-size": 17, "aria-hidden": "true" });
-  const kids = ALLE.map((d, i) => {
+  let platz = 0;
+  const kids = ALLE.map((d) => {
     const s = z[d.id].zustand;
-    const a = i * 36 - 18;
-    const paths = [0, 1].flatMap((k) => {
+    const ab = platz;
+    const zahl = DIENSTE.includes(d) ? 3 : 2;
+    platz += zahl;
+    const a = ab * 18 - 27;
+    const paths = Array.from({ length: zahl }, (_, k) => k).flatMap((k) => {
       const von = a + k * 18 + 0.9;
       const bis = a + (k + 1) * 18 - 0.9;
-      const hell = (i * 2 + k) % 2 ? 0.5 : 0.34;
+      const hell = (ab + k) % 2 ? 0.5 : 0.34;
       return [
         [30, 98, hell],
         [101, 112, 0.95],
@@ -229,8 +231,9 @@ let nur = "alle";
 let fern = false;
 let anzahl = 8;
 function verlauf() {
-  const alle = [...(D?.ausfaelle || []).map((a) => ({ ...a, art: a.zustand === "wartung" ? "wartung" : "stoerung" })), ...Object.values(D?.vorfaelle || {}).flat()].filter((v) => Date.parse(v.von) <= Date.now()).sort((a, b) => Date.parse(b.von) - Date.parse(a.von));
-  const von = (v) => (v.bei ? v.bei : ANBIETER.some((x) => x.id === v.dienst) ? v.dienst : "eigen");
+  // Nur Dienste, die hier auch stehen
+  const alle = [...(D?.ausfaelle || []).filter((a) => DIENSTE.some((d) => d.id === a.dienst)).map((a) => ({ ...a, art: a.zustand === "wartung" ? "wartung" : "stoerung" })), ...Object.values(D?.vorfaelle || {}).flat()].filter((v) => Date.parse(v.von) <= Date.now()).sort((a, b) => Date.parse(b.von) - Date.parse(a.von));
+  const von = (v) => v.bei || "eigen";
   const passt = alle.filter((v) => nur === "alle" || von(v) === nur);
   const weit = passt.filter((v) => v.woanders).length;
   const zu = passt.filter((v) => fern || !v.woanders);
@@ -283,7 +286,7 @@ function zeigen() {
   $("hinweise").replaceChildren(...hin);
 
   $("eigen").replaceChildren(...DIENSTE.map((d) => zeile(d, z)));
-  $("anbieter").replaceChildren(...ANBIETER.map((d) => zeile(d, z, d.id !== "strato")));
+  $("anbieter").replaceChildren(...ANBIETER.map((d) => zeile(d, z, true)));
 
   const plan = ANBIETER.flatMap((a) => L?.anbieter?.[a.id]?.wartungen || D?.anbieter?.[a.id]?.wartungen || [])
     .filter((v) => !v.woanders && Date.parse(v.bis || v.von) > Date.now())
